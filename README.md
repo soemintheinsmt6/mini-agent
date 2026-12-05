@@ -34,6 +34,16 @@ To try another model: `MINI_AGENT_MODEL=llama3.1:8b python agent.py ...`
 `sandbox/` is a tiny calculator with deliberate bugs and a pytest suite for the agent to fix.
 Reset it between runs with `git checkout -- sandbox`.
 
+### Tests
+```bash
+pip install -r requirements-dev.txt
+python -m pytest tests -q
+```
+
+`tests/` checks every rule in the Safety table below, plus the agent loop with the model faked,
+so no Ollama is needed. Each rule was broken on purpose to check that its test fails. CI runs the
+suite on every push and pull request. `sandbox/` isn't part of it: its failing tests are the point.
+
 ## Safety: rules the harness enforces, not the prompt
 
 | Rule | Why |
