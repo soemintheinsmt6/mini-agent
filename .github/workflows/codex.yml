@@ -1,0 +1,183 @@
+name: Codex
+
+# Background agent. I comment "/codex <task>" on one of my issues, and Codex works on it here.
+# The result is pushed to a codex/... branch, with a reply linking to the "create PR" page.
+# "/codex <change>" on that PR updates the same branch. A human opens, reviews and merges the PR.
+#
+# Two jobs, so the agent never holds a token that can write to the repo:
+#   agent:   runs Codex with read-only repo access and hands over a patch
+#   publish: runs no agent code; checks the patch, pushes the branch and replies
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  agent:
+    # This repo is public. Only the owner can start a run, and only on the owner's own issues and
+    # PRs, so no one else's text reaches the prompt.
+    if: |
+      startsWith(github.event.comment.body, '/codex')
+      && github.event.comment.user.login == github.repository_owner
+      && github.event.issue.user.login == github.repository_owner
+    concurrency:
+      group: codex-${{ github.event.issue.number }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.target.outputs.branch }}
+      base: ${{ steps.base.outputs.sha }}
+    steps:
+      - name: Pick the branch
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$IS_PR" = true ]; then
+            branch=$(gh pr view "$NUMBER" --json headRefName,isCrossRepository,state \
+              --jq 'select(.state == "OPEN" and (.isCrossRepository | not)) | .headRefName')
+            case "$branch" in
+              codex/*) ;;
+              *) echo "::error::Follow-ups only work on open PRs from this repo's codex/ branches."; exit 1 ;;
+            esac
+            ref=$branch
+          else
+            branch="codex/issue-$NUMBER-$GITHUB_RUN_ID"
+            ref=$DEFAULT_BRANCH
+          fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: base
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      # Installed now because Codex has no network access.
+      - run: pip install -r requirements-dev.txt
+
+      - name: Build the prompt
+        id: prompt
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+          COMMENT: ${{ github.event.comment.body }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          end="END_$(openssl rand -hex 16)"
+          {
+            echo "text<<$end"
+            echo "Work on this GitHub issue or pull request in the checked-out repository."
+            echo "First read CLAUDE.md in the repository root and follow its rules."
+            echo "Do only what the request asks. Run: python -m pytest tests -q"
+            echo "You have no network access. Leave your changes uncommitted: a later step commits them."
+            echo "If this is a follow-up on a pull request, 'git diff origin/$DEFAULT_BRANCH...HEAD' shows its changes."
+            echo "Finish with a short summary: what changed, the test result, and anything not done or unclear."
+            printf '\n## Title\n%s\n\n## Description\n%s\n\n## Request\n%s\n' \
+              "$TITLE" "$BODY" "${COMMENT#/codex}"
+            echo "$end"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          codex-version: "0.180.0"
+          model: gpt-6-luna
+          effort: medium
+          # Commands can write to the checkout, but have no network access and no sudo.
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+          prompt: ${{ steps.prompt.outputs.text }}
+          output-file: ${{ runner.temp }}/message.md
+
+      - name: Save the changes as a patch
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: |
+          mkdir "$RUNNER_TEMP/result"
+          git add -A
+          git diff --cached --binary --no-renames "$BASE" > "$RUNNER_TEMP/result/changes.patch"
+          cp "$RUNNER_TEMP/message.md" "$RUNNER_TEMP/result/message.md"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result
+          path: ${{ runner.temp }}/result
+          retention-days: 14
+
+  publish:
+    needs: agent
+    if: always() && needs.agent.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUMBER: ${{ github.event.issue.number }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - if: needs.agent.result == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.agent.outputs.base }}
+          path: repo
+      - if: needs.agent.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: result
+          path: result
+
+      - name: Push the branch and reply
+        if: needs.agent.result == 'success'
+        env:
+          BRANCH: ${{ needs.agent.outputs.branch }}
+          IS_PR: ${{ github.event.issue.pull_request != null }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          reply() {
+            { printf '%s\n\n' "$1"; head -c 50000 result/message.md; printf '\n\n[Run log](%s)\n' "$RUN_URL"; } > reply.md
+            gh issue comment "$NUMBER" --body-file reply.md
+          }
+          if [ ! -s result/changes.patch ]; then
+            reply "**Codex made no changes.**"
+            exit 0
+          fi
+          cd repo
+          git apply --index --binary ../result/changes.patch
+          blocked=$(git diff --cached --name-only --no-renames -- sandbox .github CLAUDE.md)
+          cd ..
+          if [ -n "$blocked" ]; then
+            reply "**Not pushed:** the change touches protected files (\`sandbox/\`, \`.github/\` or \`CLAUDE.md\`)."
+            exit 0
+          fi
+          git -C repo -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Codex: work on #$NUMBER"
+          git -C repo push origin "HEAD:refs/heads/$BRANCH"
+          if [ "$IS_PR" = true ]; then
+            # GitHub doesn't start CI for pushes made with the workflow's own token.
+            reply "**Updated this PR.** To run CI on the new commit, close and reopen the PR."
+          else
+            reply "**Branch ready:** [open a PR]($REPO_URL/compare/$DEFAULT_BRANCH...$BRANCH?expand=1) (add \`Closes #$NUMBER\` to its description)."
+          fi
+
+      - name: Report a failed run
+        if: failure() || needs.agent.result != 'success'
+        run: gh issue comment "$NUMBER" --body "**The Codex run didn't finish.** See the [run log]($RUN_URL)."
