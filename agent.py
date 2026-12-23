@@ -249,8 +249,8 @@ BASH_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "VIRTUAL_EN
 # absolute path like /etc or /Users. bash isn't sandboxed, so this just draws the
 # reviewer's eye; it doesn't block anything.
 _OUTSIDE = re.compile(
-    r"(^|[\s=:'\"<|;])(~|\.\.(/|\s|$)|\$HOME|\$\{HOME\}|/(?!dev/null)[A-Za-z])"
-    r"|(^|[;&|])\s*cd(?:\s+-)?(?=\s*(?:$|[;&|]))"
+    r"(^|[\s=:'\"<>&|;(`])(~|\.\.(/|\s|$)|\$HOME|\$\{HOME\}|/(?!dev/null)[A-Za-z])"
+    r"|(^|[;&|\n(])\s*cd(?:\s+-)?(?=\s*(?:$|[;&|\n)]))"
 )
 
 
@@ -265,7 +265,7 @@ def bash(command: str) -> str:
     if _OUTSIDE.search(command):
         print(
             "⚠ This command may use an outside path (~, .., $HOME/${HOME}, absolute "
-            "paths, bare cd ($HOME), or cd - ($OLDPWD)."
+            "paths, bare cd ($HOME), or cd - ($OLDPWD))."
         )
     if not _confirm("Run this command? [y/N] "):
         return "Command cancelled by user."
