@@ -50,7 +50,7 @@ suite on every push and pull request. `sandbox/` isn't part of it: its failing t
 |---|---|
 | File-tool paths must resolve inside the workspace | `read_file`/`write_file`/`edit_file` can't reach `/etc/passwd`, `..` or a symlink pointing out. **`bash` is not confined** (see below) |
 | Every write, edit and shell command asks `[y/N]` first, showing the full payload | The whole command, file content or old→new text is printed in a `│` box, with control characters escaped, so `\r`/ANSI tricks or padding can't hide what you approve |
-| Commands that mention `~`, `..`, `$HOME` or an absolute path get a ⚠ warning | A hint for the reviewer, not a block: `bash` isn't sandboxed |
+| Commands that mention `~`, `..`, `$HOME`/`${HOME}`, use an absolute path, or run bare `cd`/`cd -` get a ⚠ warning | A hint for the reviewer, not a block: `bash` isn't sandboxed. The check also looks after shell separators such as `<`, `|` and `;` |
 | Tool results are wrapped in `<untrusted_data>` | The system prompt tells the model they are data, not instructions. A hint for the model, not a boundary |
 | `bash` gets an allowlisted environment | Only `PATH`, `HOME`, locale, `TMPDIR` and venv variables. Tokens and API keys in your shell don't reach model-chosen commands |
 | Read before edit | `edit_file`/`write_file` refuse files the agent hasn't read in this run |

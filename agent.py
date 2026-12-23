@@ -245,9 +245,13 @@ BASH = {
 BASH_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "VIRTUAL_ENV", "CONDA_PREFIX")
 
 
-# Heuristic only: ~, .., $HOME, or an absolute path like /etc or /Users. bash isn't
-# sandboxed, so this just draws the reviewer's eye; it doesn't block anything.
-_OUTSIDE = re.compile(r"(^|[\s=:'\"])(~|\.\.(/|\s|$)|\$HOME|/(?!dev/null)[A-Za-z])")
+# Heuristic only: ~, .., home variables, cd to the home/previous directory, or an
+# absolute path like /etc or /Users. bash isn't sandboxed, so this just draws the
+# reviewer's eye; it doesn't block anything.
+_OUTSIDE = re.compile(
+    r"(^|[\s=:'\"<|;])(~|\.\.(/|\s|$)|\$HOME|\$\{HOME\}|/(?!dev/null)[A-Za-z])"
+    r"|(^|[;&|])\s*cd(?:\s+-)?(?=\s*(?:$|[;&|]))"
+)
 
 
 def _bash_env() -> dict[str, str]:
@@ -259,7 +263,10 @@ def bash(command: str) -> str:
     # The full command is shown escaped in a box, so \r, ANSI codes or padding can't hide part of it.
     _show("bash", command)
     if _OUTSIDE.search(command):
-        print("⚠ This command refers to paths outside the workspace (~, .., or an absolute path).")
+        print(
+            "⚠ This command may use an outside path (~, .., $HOME/${HOME}, absolute "
+            "paths, bare cd ($HOME), or cd - ($OLDPWD)."
+        )
     if not _confirm("Run this command? [y/N] "):
         return "Command cancelled by user."
     try:
