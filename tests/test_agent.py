@@ -319,10 +319,35 @@ def test_bash_timeout_is_an_error_not_a_crash(monkeypatch):
         ("pytest -q", False),
         ("cat calculator.py", False),
         ("echo hi > /dev/null", False),
+        ("python -m pytest tests -q", False),
+        ("ls src/", False),
+        ('grep -r "a/b" .', False),
+        ("cd src && ls", False),
         ("cat ~/.ssh/id_rsa", True),
         ("cat ../SPEC.md", True),
         ("ls ..", True),
         ("echo $HOME", True),
+        ("cat</etc/passwd", True),
+        ("echo $(</etc/passwd)", True),
+        ("echo hi>/etc/hosts", True),
+        ("echo hi>>/etc/hosts", True),
+        ("echo hi>~/.zshrc", True),
+        ("echo hi>../x", True),
+        ("ls&&/bin/cat x", True),
+        ("echo $(/bin/ls)", True),
+        ("echo `/bin/ls`", True),
+        ("echo hi>/dev/null", False),
+        ("cat x 2>/dev/null", False),
+        ("ls|/bin/cat", True),
+        ("cat x;/bin/sh", True),
+        ("echo ${HOME}", True),
+        ("cd - && ls", True),
+        ("cd && ls", True),
+        ("(cd)", True),
+        ("(cd -)", True),
+        ("(cd; ls)", True),
+        ("ls\ncd\nls", True),
+        ("ls\ncd -\nls", True),
         ("cat /etc/passwd", True),
         ("FOO=/Users/me/x make", True),
     ],
@@ -346,10 +371,21 @@ def test_json_fallback_accepts_a_whole_message_call():
     )
 
 
+@pytest.mark.parametrize("tag", ["", "json"])
+def test_json_fallback_accepts_a_whole_fenced_call(tag):
+    content = f'  ```{tag}\n{{"name": "bash", "parameters": {{"command": "ls"}}}}\n```  '
+    assert agent._parse_json_tool_call(content) == ("bash", {"command": "ls"})
+
+
 @pytest.mark.parametrize(
     "content",
     [
         'Here is the call: {"name": "bash", "parameters": {"command": "ls"}}',
+        'Before\n```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```',
+        '```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```\nAfter',
+        '```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```\n```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```',
+        '```python\n{"name": "bash", "parameters": {"command": "ls"}}\n```',
+        '```json\n{"name": "bash", "parameters": "ls"}\n```',
         '[{"name": "bash"}]',
         '{"parameters": {"command": "ls"}}',
         '{"name": "bash", "parameters": "ls"}',

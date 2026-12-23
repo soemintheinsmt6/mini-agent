@@ -55,14 +55,14 @@ suite on every push and pull request. `sandbox/` isn't part of it: its failing t
 |---|---|
 | File-tool paths must resolve inside the workspace | `read_file`/`write_file`/`edit_file` can't reach `/etc/passwd`, `..` or a symlink pointing out. **`bash` is not confined** (see below) |
 | Every write, edit and shell command asks `[y/N]` first, showing the full payload | The whole command, file content or old→new text is printed in a `│` box, with control characters escaped, so `\r`/ANSI tricks or padding can't hide what you approve |
-| Commands that mention `~`, `..`, `$HOME` or an absolute path get a ⚠ warning | A hint for the reviewer, not a block: `bash` isn't sandboxed |
+| Commands with recognized `~`, `..`, `$HOME`/`${HOME}` or absolute paths (except `/dev/null`), or bare `cd`/`cd -` get a ⚠ warning | A hint for the reviewer, not a block: `bash` isn't sandboxed. Paths are checked after shell separators and grouping characters such as `<`, `>`, `&`, `|`, `;`, `(` and backticks; bare `cd` is recognized on its own line too |
 | Tool results are wrapped in `<untrusted_data>` | The system prompt tells the model they are data, not instructions. A hint for the model, not a boundary |
 | `bash` gets an allowlisted environment | Only `PATH`, `HOME`, locale, `TMPDIR` and venv variables. Tokens and API keys in your shell don't reach model-chosen commands |
 | Read before edit | `edit_file`/`write_file` refuse files the agent hasn't read in this run |
 | `edit_file` replaces exactly one match | Zero or several matches is an error, not a silent guess |
 | Tool errors are returned as results | The model sees `Error: ...` and can recover; the agent never crashes |
 | Turn limit, bash timeout, output cap | `MINI_AGENT_MAX_TURNS` (default 20, max 100), `MINI_AGENT_BASH_TIMEOUT` seconds (default 60, max 600), `MINI_AGENT_BASH_MAX_OUT` chars (default 4,000, max 20,000) |
-| JSON fallback for tool calls | Some models write the call as plain JSON text; the whole message must be the call |
+| JSON fallback for tool calls | Some models write the call as plain JSON text or one whole `json`/untagged code fence; the whole message must be the call |
 
 ### What it does *not* protect against
 

@@ -271,9 +271,13 @@ BASH = {
 BASH_ENV_KEYS = ("PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "VIRTUAL_ENV", "CONDA_PREFIX")
 
 
-# Heuristic only: ~, .., $HOME, or an absolute path like /etc or /Users. bash isn't
-# sandboxed, so this just draws the reviewer's eye; it doesn't block anything.
-_OUTSIDE = re.compile(r"(^|[\s=:'\"])(~|\.\.(/|\s|$)|\$HOME|/(?!dev/null)[A-Za-z])")
+# Heuristic only: ~, .., home variables, cd to the home/previous directory, or an
+# absolute path like /etc or /Users. bash isn't sandboxed, so this just draws the
+# reviewer's eye; it doesn't block anything.
+_OUTSIDE = re.compile(
+    r"(^|[\s=:'\"<>&|;(`])(~|\.\.(/|\s|$)|\$HOME|\$\{HOME\}|/(?!dev/null)[A-Za-z])"
+    r"|(^|[;&|\n(])\s*cd(?:\s+-)?(?=\s*(?:$|[;&|\n)]))"
+)
 
 
 def _bash_env() -> dict[str, str]:
@@ -285,7 +289,10 @@ def bash(command: str) -> str:
     # The full command is shown escaped in a box, so \r, ANSI codes or padding can't hide part of it.
     _show("bash", command)
     if _OUTSIDE.search(command):
-        print("⚠ This command refers to paths outside the workspace (~, .., or an absolute path).")
+        print(
+            "⚠ This command may use an outside path (~, .., $HOME/${HOME}, absolute "
+            "paths, bare cd ($HOME), or cd - ($OLDPWD))."
+        )
     if not _confirm("Run this command? [y/N] "):
         return "Command cancelled by user."
     try:
@@ -342,11 +349,21 @@ def _workspace_listing() -> str:
 
 def _parse_json_tool_call(content: str) -> tuple[str, dict] | None:
     """Narrow fallback: if the whole message is a JSON object with 'name' and
-    'parameters'/'arguments', treat it as a tool call. A normal answer that
-    merely contains JSON is NOT matched (it must be the entire content)."""
+    'parameters'/'arguments', optionally in one JSON or untagged code fence,
+    treat it as a tool call. A normal answer that merely contains JSON is NOT
+    matched (it must be the entire content)."""
     import json
+    import re
+
+    text = content.strip()
+    if text.startswith("```"):
+        match = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n```", text, re.DOTALL)
+        if match is None:
+            return None
+        text = match.group(1).strip()
+
     try:
-        obj = json.loads(content.strip())
+        obj = json.loads(text)
     except (ValueError, TypeError):
         return None
     if not isinstance(obj, dict):
