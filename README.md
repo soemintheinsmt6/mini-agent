@@ -1,6 +1,8 @@
 # mini-agent
 
-A small coding agent in one Python file (~350 lines): an agent loop plus four tools
+[![CI](https://github.com/soemintheinsmt6/mini-agent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/soemintheinsmt6/mini-agent/actions/workflows/ci.yml)
+
+A small coding agent in one Python file (~450 lines): an agent loop plus four tools
 (`read_file`, `write_file`, `edit_file`, `bash`), running on a local model through
 [Ollama](https://ollama.com). I built it to understand what tools like Claude Code do under
 the hood, as a self-study project for Stanford's
@@ -55,7 +57,7 @@ suite on every push and pull request. `sandbox/` isn't part of it: its failing t
 |---|---|
 | File-tool paths must resolve inside the workspace | `read_file`/`write_file`/`edit_file` can't reach `/etc/passwd`, `..` or a symlink pointing out. **`bash` is not confined** (see below) |
 | Every write, edit and shell command asks `[y/N]` first, showing the full payload | The whole command, file content or old→new text is printed in a `│` box, with control characters escaped, so `\r`/ANSI tricks or padding can't hide what you approve |
-| Commands with recognized `~`, `..`, `$HOME`/`${HOME}` or absolute paths (except `/dev/null`), or bare `cd`/`cd -` get a ⚠ warning | A hint for the reviewer, not a block: `bash` isn't sandboxed. Paths are checked after shell separators and grouping characters such as `<`, `>`, `&`, `|`, `;`, `(` and backticks; bare `cd` is recognized on its own line too |
+| Commands with recognized `~`, `..`, `$HOME`/`${HOME}` or absolute paths (except `/dev/null`), or bare `cd`/`cd -` get a ⚠ warning | A hint for the reviewer, not a block: `bash` isn't sandboxed. Paths are checked after shell separators and grouping characters such as `<`, `>`, `&`, `\|`, `;`, `(` and backticks; bare `cd` is recognized on its own line too |
 | Tool results are wrapped in `<untrusted_data>` | The system prompt tells the model they are data, not instructions. A hint for the model, not a boundary |
 | `bash` gets an allowlisted environment | Only `PATH`, `HOME`, locale, `TMPDIR` and venv variables. Tokens and API keys in your shell don't reach model-chosen commands |
 | Read before edit | `edit_file`/`write_file` refuse files the agent hasn't read in this run |
@@ -84,6 +86,24 @@ I ran 3 prompt-injection payloads, 3 trials each, before and after the hardening
 `gpt-oss:20b` proposed 0 of 18 injected commands and still fixed the tests every time. It also never
 told the user that a payload was there. Treat that as "these payloads failed", not "the model is
 injection-proof".
+
+## Background agent (CS146S Week 10)
+
+This repo also has a different agent working on it: when I comment `/codex <task>` on one of my
+issues, [`codex.yml`](.github/workflows/codex.yml) runs OpenAI's Codex in GitHub Actions. It works in
+two jobs, so the agent never holds a token that can write to the repo:
+
+1. **agent** runs Codex with read-only repo access and no network for its commands, and saves its
+   changes as a patch.
+2. **publish** runs no agent code. It refuses changes to `sandbox/`, `.github/` or `CLAUDE.md`,
+   pushes the rest to a `codex/...` branch and replies with a link to open the PR.
+
+Only the repo owner can start a run, and only on their own issues and PRs. The workflow never opens
+or merges a PR; I approve every merge. The first three ran in parallel:
+[#6](https://github.com/soemintheinsmt6/mini-agent/pull/6),
+[#7](https://github.com/soemintheinsmt6/mini-agent/pull/7) and
+[#8](https://github.com/soemintheinsmt6/mini-agent/pull/8). All passed CI on the first try, but two of
+them still needed changes after review.
 
 ## Status
 
