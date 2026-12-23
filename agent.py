@@ -251,7 +251,7 @@ _OUTSIDE = re.compile(r"(^|[\s=:'\"])(~|\.\.(/|\s|$)|\$HOME|/(?!dev/null)[A-Za-z
 
 
 def _bash_env() -> dict[str, str]:
-    """Return allowlisted shell variables to keep tokens and API keys from commands."""
+    """Return allowlisted environment variables to keep tokens and API keys from commands."""
     return {k: os.environ[k] for k in BASH_ENV_KEYS if k in os.environ}
 
 
