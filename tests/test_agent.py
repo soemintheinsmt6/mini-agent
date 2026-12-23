@@ -28,6 +28,74 @@ def decline(monkeypatch):
     monkeypatch.setattr(agent, "_confirm", lambda prompt: False)
 
 
+# --- configurable safety limits ----------------------------------------------
+
+LIMITS = {
+    "MINI_AGENT_MAX_TURNS": (20, 100, 0),
+    "MINI_AGENT_BASH_TIMEOUT": (60, 600, 1),
+    "MINI_AGENT_BASH_MAX_OUT": (4000, 20000, 2),
+}
+
+
+@pytest.mark.parametrize(
+    "name,value,expected",
+    [
+        ("MINI_AGENT_MAX_TURNS", "35", 35),
+        ("MINI_AGENT_BASH_TIMEOUT", "120", 120),
+        ("MINI_AGENT_BASH_MAX_OUT", "8000", 8000),
+    ],
+)
+def test_environment_overrides_each_limit(name, value, expected, monkeypatch):
+    for limit_name in LIMITS:
+        monkeypatch.delenv(limit_name, raising=False)
+    monkeypatch.setenv(name, value)
+    assert agent._load_limits()[LIMITS[name][2]] == expected
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_unset_or_empty_environment_limits_use_defaults(value, monkeypatch):
+    for name, (default, _ceiling, _index) in LIMITS.items():
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    assert agent._load_limits() == (20, 60, 4000)
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        (name, value)
+        for name in LIMITS
+        for value in ("many", "0", "-1", str(LIMITS[name][1] + 1))
+    ],
+)
+def test_invalid_environment_limit_names_variable_and_range(name, value, monkeypatch):
+    for limit_name in LIMITS:
+        monkeypatch.delenv(limit_name, raising=False)
+    monkeypatch.setenv(name, value)
+    ceiling = LIMITS[name][1]
+    with pytest.raises(ValueError, match=rf"{name} must be an integer from 1 to {ceiling}"):
+        agent._load_limits()
+
+
+def test_invalid_environment_limit_exits_at_startup_without_traceback(tmp_path):
+    import subprocess
+
+    env = os.environ.copy()
+    env["MINI_AGENT_MAX_TURNS"] = "101"
+    result = subprocess.run(
+        [sys.executable, str(Path(agent.__file__).resolve())],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert result.stderr == "Error: MINI_AGENT_MAX_TURNS must be an integer from 1 to 100.\n"
+
+
 # --- resolve: file-tool paths stay inside the workspace ---------------------
 
 def test_resolve_accepts_paths_inside(workspace):
