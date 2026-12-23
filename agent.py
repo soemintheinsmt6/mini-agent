@@ -316,11 +316,21 @@ def _workspace_listing() -> str:
 
 def _parse_json_tool_call(content: str) -> tuple[str, dict] | None:
     """Narrow fallback: if the whole message is a JSON object with 'name' and
-    'parameters'/'arguments', treat it as a tool call. A normal answer that
-    merely contains JSON is NOT matched (it must be the entire content)."""
+    'parameters'/'arguments', optionally in one JSON or untagged code fence,
+    treat it as a tool call. A normal answer that merely contains JSON is NOT
+    matched (it must be the entire content)."""
     import json
+    import re
+
+    text = content.strip()
+    if text.startswith("```"):
+        match = re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n```", text, re.DOTALL)
+        if match is None:
+            return None
+        text = match.group(1).strip()
+
     try:
-        obj = json.loads(content.strip())
+        obj = json.loads(text)
     except (ValueError, TypeError):
         return None
     if not isinstance(obj, dict):

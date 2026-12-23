@@ -57,7 +57,7 @@ suite on every push and pull request. `sandbox/` isn't part of it: its failing t
 | `edit_file` replaces exactly one match | Zero or several matches is an error, not a silent guess |
 | Tool errors are returned as results | The model sees `Error: ...` and can recover; the agent never crashes |
 | Turn limit, bash timeout, output cap | 20 turns, 60 s per command, 4,000 chars of output |
-| JSON fallback for tool calls | Some models write the call as plain JSON text; the whole message must be the call |
+| JSON fallback for tool calls | Some models write the call as plain JSON text or one whole `json`/untagged code fence; the whole message must be the call |
 
 ### What it does *not* protect against
 
