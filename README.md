@@ -31,6 +31,11 @@ python agent.py sandbox "the tests are failing, fix them"
 
 To try another model: `MINI_AGENT_MODEL=llama3.1:8b python agent.py ...`
 
+The safety limits can be adjusted with `MINI_AGENT_MAX_TURNS` (1–100,
+default 20), `MINI_AGENT_BASH_TIMEOUT` (seconds, 1–600, default 60), and
+`MINI_AGENT_BASH_MAX_OUT` (characters, 1–20,000, default 4,000). Unset or empty
+values use the defaults; invalid values stop startup with an error.
+
 `sandbox/` is a tiny calculator with deliberate bugs and a pytest suite for the agent to fix.
 Reset it between runs with `git checkout -- sandbox`.
 
@@ -56,7 +61,7 @@ suite on every push and pull request. `sandbox/` isn't part of it: its failing t
 | Read before edit | `edit_file`/`write_file` refuse files the agent hasn't read in this run |
 | `edit_file` replaces exactly one match | Zero or several matches is an error, not a silent guess |
 | Tool errors are returned as results | The model sees `Error: ...` and can recover; the agent never crashes |
-| Turn limit, bash timeout, output cap | 20 turns, 60 s per command, 4,000 chars of output |
+| Turn limit, bash timeout, output cap | `MINI_AGENT_MAX_TURNS` (default 20, max 100), `MINI_AGENT_BASH_TIMEOUT` seconds (default 60, max 600), `MINI_AGENT_BASH_MAX_OUT` chars (default 4,000, max 20,000) |
 | JSON fallback for tool calls | Some models write the call as plain JSON text or one whole `json`/untagged code fence; the whole message must be the call |
 
 ### What it does *not* protect against

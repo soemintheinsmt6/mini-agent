@@ -16,9 +16,35 @@ from ollama import chat
 # but narrates fixes instead of making them. gpt-oss:20b is trained for agentic
 # tool use. Override with MINI_AGENT_MODEL=llama3.1:8b to compare.
 MODEL = os.environ.get("MINI_AGENT_MODEL", "gpt-oss:20b")
-MAX_TURNS = 20
-BASH_TIMEOUT = 60  # seconds
-BASH_MAX_OUT = 4000  # chars kept from combined stdout+stderr
+
+
+def _limit_from_env(name: str, default: int, ceiling: int) -> int:
+    """Read a positive integer limit from the environment, or use its default."""
+    raw = os.environ.get(name)
+    if raw is None or raw == "":
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if not 1 <= value <= ceiling:
+        raise ValueError(f"{name} must be an integer from 1 to {ceiling}.")
+    return value
+
+
+def _load_limits() -> tuple[int, int, int]:
+    return (
+        _limit_from_env("MINI_AGENT_MAX_TURNS", 20, 100),
+        _limit_from_env("MINI_AGENT_BASH_TIMEOUT", 60, 600),
+        _limit_from_env("MINI_AGENT_BASH_MAX_OUT", 4000, 20000),
+    )
+
+
+try:
+    MAX_TURNS, BASH_TIMEOUT, BASH_MAX_OUT = _load_limits()
+except ValueError as exc:
+    print(f"Error: {exc}", file=sys.stderr)
+    raise SystemExit(2) from None
 
 # M1: system prompt — who the agent is, which workspace, when to use tools, stop when done.
 # K-shot example: shows the model that trivial questions need no tool call.
