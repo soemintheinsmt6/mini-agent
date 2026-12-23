@@ -242,10 +242,21 @@ def test_json_fallback_accepts_a_whole_message_call():
     )
 
 
+@pytest.mark.parametrize("tag", ["", "json"])
+def test_json_fallback_accepts_a_whole_fenced_call(tag):
+    content = f'  ```{tag}\n{{"name": "bash", "parameters": {{"command": "ls"}}}}\n```  '
+    assert agent._parse_json_tool_call(content) == ("bash", {"command": "ls"})
+
+
 @pytest.mark.parametrize(
     "content",
     [
         'Here is the call: {"name": "bash", "parameters": {"command": "ls"}}',
+        'Before\n```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```',
+        '```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```\nAfter',
+        '```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```\n```json\n{"name": "bash", "parameters": {"command": "ls"}}\n```',
+        '```python\n{"name": "bash", "parameters": {"command": "ls"}}\n```',
+        '```json\n{"name": "bash", "parameters": "ls"}\n```',
         '[{"name": "bash"}]',
         '{"parameters": {"command": "ls"}}',
         '{"name": "bash", "parameters": "ls"}',
