@@ -52,6 +52,42 @@ def test_environment_overrides_each_limit(name, value, expected, monkeypatch):
     assert agent._load_limits()[LIMITS[name][2]] == expected
 
 
+def test_environment_limits_set_module_constants_in_fresh_process():
+    import subprocess
+
+    env = os.environ.copy()
+    env.update(
+        {
+            "MINI_AGENT_MAX_TURNS": "37",
+            "MINI_AGENT_BASH_TIMEOUT": "123",
+            "MINI_AGENT_BASH_MAX_OUT": "8765",
+        }
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import agent; print(agent.MAX_TURNS, agent.BASH_TIMEOUT, agent.BASH_MAX_OUT)",
+        ],
+        cwd=Path(agent.__file__).resolve().parent,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0
+    assert result.stdout == "37 123 8765\n"
+    assert result.stderr == ""
+
+
+@pytest.mark.parametrize("name", LIMITS)
+def test_environment_limit_accepts_exact_maximum(name, monkeypatch):
+    for limit_name in LIMITS:
+        monkeypatch.delenv(limit_name, raising=False)
+    ceiling = LIMITS[name][1]
+    monkeypatch.setenv(name, str(ceiling))
+    assert agent._load_limits()[LIMITS[name][2]] == ceiling
+
+
 @pytest.mark.parametrize("value", [None, ""])
 def test_unset_or_empty_environment_limits_use_defaults(value, monkeypatch):
     for name, (default, _ceiling, _index) in LIMITS.items():
